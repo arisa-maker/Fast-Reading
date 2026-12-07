@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ruang Baca Jurnal</title>
+<title>Reading Tools</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
 <style>
 /* VOICE: tenang, seperti meja baca; sedikit warna, banyak ruang
@@ -53,7 +53,8 @@ th{font-size:13px;color:var(--mute);font-weight:500}td textarea{min-height:90px}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style></head><body>
 <main class="band">
-<h1 id="ttl">Ruang Baca Jurnal</h1>
+<h1 id="ttl">Reading Tools</h1>
+<p class="sub">Empat langkah per paper: baca cepat, cek key points, uji pemahaman dengan soal verbal reasoning, lalu tulis important findings dengan kalimat sendiri.</p>
 
 <div class="win" id="win" aria-live="off"><div id="word"><span class="l"></span><span class="r">Muat teks paper di tab "Teks paper"</span></div><div id="ctx"></div></div>
 <div class="bar" id="bar" title="Klik untuk lompat"><i id="fill"></i></div>
@@ -104,7 +105,7 @@ const cur=PAPERS.mosaic;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-$("#ttl").textContent=cur.title?"Ruang Baca: "+cur.title.split(":")[0]:"Ruang Baca Jurnal";
+
 
 let words=[],sents=[],secs=[],i=0,timer=null,key="";
 const W=$("#word"),L=W.querySelector(".l"),R=W.querySelector(".r");
