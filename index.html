@@ -80,12 +80,6 @@ label.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;
 </div>
 
 <div class="pack" id="pack"><span id="ptitle" class="note"></span>
- <span class="ctl" style="margin:0">
-  <button id="gen" class="pri hid">Buat ulang key points &amp; soal</button>
-  <button id="stopgen" class="hid">Berhenti</button>
-  <button id="savepk">Simpan paket (.json)</button>
-  <label class="btn">Muat paket (.json)<input type="file" id="loadpk" accept=".json" class="hid"></label>
- </span>
  <span class="note" id="gst"></span>
 </div>
 <section id="t-txt">
@@ -193,10 +187,10 @@ const last=store.get("lastText","");if(last){$("#src").value=last;prep(last)}
 
 
 
-const wait='<div class="empty">Belum ada key points dan soal untuk paper ini. Di versi Claude, key points dan soal dibuat otomatis setelah PDF dimuat di tab 1. Di versi lain, muat file paket .json.</div>';
+const wait='<div class="empty">Belum ada key points dan soal untuk paper ini. Key points dan soal dibuat otomatis setelah PDF dimuat di tab 1 (hanya saat halaman dibuka di Claude).</div>';
 let ans={},rows=[];
 function renderPack(){
- $("#ptitle").textContent="Paket aktif: "+(cur.title||"(tanpa judul)");
+ $("#ptitle").textContent="Paper: "+(cur.title||"(tanpa judul)");
  $("#kp").innerHTML=cur.kp.length?'<h2>Key points</h2><p class="note">Pakai sebagai peta sebelum membaca cepat, bukan pengganti membaca. Angka halaman menunjuk ke PDF.</p><ol class="kp">'+cur.kp.map(x=>"<li>"+esc(x)+"</li>").join("")+"</ol>":wait;
  $("#qs").innerHTML=cur.qs.length?'<h2>Soal verbal reasoning</h2><p class="note">Jawab dulu, baru buka pembahasan. Tipe "Benar / Salah / Tidak dapat disimpulkan": nilai hanya dari isi paper, bukan pengetahuan sendiri.</p>'+cur.qs.map((q,k)=>'<div class="q" id="q'+k+'"><div class="t">'+esc(q.type||"")+'</div><div>'+esc(q.q)+'</div><div class="opts">'+q.o.map((o,j)=>'<button data-q="'+k+'" data-j="'+j+'">'+esc(o)+"</button>").join("")+'</div><div class="ans"><span class="v"></span> '+esc(q.why||"")+"</div></div>").join(""):wait;
  ans=store.get("ans:"+cur.id,{});Object.keys(ans).forEach(k=>{if(cur.qs[k])mark(+k,ans[k])});
@@ -221,8 +215,6 @@ $("#xls").addEventListener("click",async()=>{
  catch(e){st.textContent=e&&e.code==="declined"?"Unduhan dibatalkan.":"Gagal menyimpan ("+(e&&e.code||"error")+")."}
 });
 
-$("#savepk").addEventListener("click",async()=>{try{await saveFile("paket-"+slug(cur.title)+".json",JSON.stringify(cur,null,1),"application/json");$("#gst").textContent="Paket diunduh."}catch(e){$("#gst").textContent=e&&e.code==="declined"?"Unduhan dibatalkan.":"Gagal menyimpan paket."}});
-$("#loadpk").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{const p=JSON.parse(await f.text());if(!valid(p))throw 0;setPack(p);$("#gst").textContent="Paket dimuat."}catch(x){$("#gst").textContent="File bukan paket yang valid."}e.target.value=""});
 
 /* Pembuatan otomatis: hanya jika halaman dibuka di Claude */
 const PROMPT=`Kamu membantu seorang dosen Teknik Elektro membaca paper ilmiah. Dari TEKS PAPER di bawah, buat bahan bantu baca dalam bahasa Indonesia.
@@ -237,22 +229,20 @@ Balas HANYA satu objek JSON: {"title":"...","kp":["..."],"qs":[{"type":"...","q"
 TEKS PAPER:
 `;
 let ctl=null;
-(async()=>{smp=await cap("sample");if(smp){$("#gen").classList.remove("hid")}else{$("#gst").textContent="Pembuatan otomatis hanya tersedia di versi Claude. Di sini, muat file paket .json."}})();
+(async()=>{smp=await cap("sample");if(smp){gen(true)}else{$("#gst").textContent="Key points dan soal dibuat otomatis hanya saat halaman dibuka di Claude."}})();
 let busy=false;
 async function gen(auto){
  if(!smp||busy)return;const txt=(PAGED||$("#src").value).trim();const st=$("#gst");
  if(txt.length<2000){if(!auto)st.textContent="Muat teks paper dulu di tab 1.";return}
- if(auto&&cur.srcKey===key)return;
+ if(cur.srcKey===key)return;
  busy=true;
- ctl=new AbortController();$("#gen").disabled=true;$("#stopgen").classList.remove("hid");
+ ctl=new AbortController();
  st.textContent="Membuat key points dan soal dari paper ini (biasanya 1 sampai 2 menit)...";
  try{const p=await smp.json(PROMPT+txt.slice(0,180000),{signal:ctl.signal,onText:()=>{st.textContent="Claude sedang menulis..."}});
   if(!valid(p))throw{code:"invalid_json"};p.srcKey=key;setPack(p);st.textContent="Selesai. Key points dan soal sudah diperbarui untuk paper ini."}
- catch(e){const c=e&&e.code;st.textContent=c==="cancelled"?"Dibatalkan.":c==="not_granted"?"Izin memakai Claude ditolak.":c==="rate_limited"?"Terlalu banyak permintaan. Coba lagi nanti.":c==="invalid_json"?"Hasil tidak terbaca. Tekan tombolnya sekali lagi.":"Gagal ("+(c||"error")+"). Coba lagi."}
- finally{busy=false;$("#gen").disabled=false;$("#stopgen").classList.add("hid")}
+ catch(e){const c=e&&e.code;st.textContent=c==="cancelled"?"Dibatalkan.":c==="not_granted"?"Izin memakai Claude ditolak.":c==="rate_limited"?"Terlalu banyak permintaan. Coba lagi nanti.":c==="invalid_json"?"Hasil tidak terbaca. Muat ulang PDF-nya untuk mencoba lagi.":"Gagal ("+(c||"error")+"). Coba lagi."}
+ finally{busy=false}
 }
-$("#gen").addEventListener("click",()=>gen(false));
-$("#stopgen").addEventListener("click",()=>ctl&&ctl.abort());
 
 document.querySelectorAll(".tabs button").forEach(b=>b.addEventListener("click",()=>{
  document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",x===b));
