@@ -48,7 +48,10 @@ ol.kp{padding-left:22px}ol.kp li{margin:0 0 10px}
 table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid var(--line);padding:8px;vertical-align:top;text-align:left}
 th{font-size:13px;color:var(--mute);font-weight:500}td textarea{min-height:90px}
 .note{font-size:13px;color:var(--mute)}
-.hid{display:none}
+.hid{display:none!important}
+.pack{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:0 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.pack #ptitle{flex:1 1 100%;font-size:14px;color:var(--ink)}
+label.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
 @media(max-width:600px){input[type=range]{width:120px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{border:0;padding:3px 0}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style></head><body>
@@ -76,6 +79,15 @@ th{font-size:13px;color:var(--mute);font-weight:500}td textarea{min-height:90px}
  <button role="tab" data-t="f" aria-selected="false">4. Important findings</button>
 </div>
 
+<div class="pack" id="pack"><span id="ptitle" class="note"></span>
+ <span class="ctl" style="margin:0">
+  <button id="gen" class="pri hid">Buat ulang key points &amp; soal</button>
+  <button id="stopgen" class="hid">Berhenti</button>
+  <button id="savepk">Simpan paket (.json)</button>
+  <label class="btn">Muat paket (.json)<input type="file" id="loadpk" accept=".json" class="hid"></label>
+ </span>
+ <span class="note" id="gst"></span>
+</div>
 <section id="t-txt">
  <div class="drop" id="drop">Seret PDF paper ke sini, atau <label style="color:var(--acc);cursor:pointer;text-decoration:underline">pilih file<input type="file" id="file" accept=".pdf,.txt" class="hid"></label>. File hanya dibaca di browser Ibu.</div>
  <textarea id="src" placeholder="Atau tempel teks paper di sini (salin dari PDF)."></textarea>
@@ -88,7 +100,7 @@ th{font-size:13px;color:var(--mute);font-weight:500}td textarea{min-height:90px}
 
 <section id="t-f" class="hid">
  <h2>Important findings</h2>
- <p class="note">Kiri: kalimat asli yang Ibu kutip (dengan halaman). Kanan: kalimat Ibu sendiri. Isian tersimpan di browser ini saja, jadi ekspor ke Excel setelah selesai.</p>
+ <p class="note">Kiri: kalimat asli yang dikutip (dengan halaman). Kanan: kalimat sendiri. Isian tersimpan di browser ini saja, jadi ekspor ke Excel setelah selesai.</p>
  <table class="stack"><thead><tr><th style="width:4%">#</th><th>Kalimat yang saya sitasi (hal.)</th><th>Kalimat saya</th></tr></thead><tbody id="fb"></tbody></table>
  <div class="ctl"><button id="addr">Tambah baris</button><button class="pri" id="xls">Ekspor ke Excel (.xlsx)</button><span class="note" id="cst"></span></div>
 </section>
@@ -97,15 +109,26 @@ th{font-size:13px;color:var(--mute);font-weight:500}td textarea{min-height:90px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 {
-/* Paket per paper: key points dan soal diisi Claude dari teks paper. */
-const PAPERS={
- mosaic:{"title": "Mosaic: Extremely Low-resolution RFID Vision for Visually-anonymized Action Recognition (IPSN 2023)", "kp": ["Masalah (hal. 247-248): vision-based monitoring untuk kesehatan, misalnya fall detection, terhambat isu privasi. Teknik anonymization yang ada (blur, pixelate, federated learning) tetap merekam video resolusi tinggi secara lokal, sehingga masih bisa bocor. Rumah juga penuh sekat dan halangan, jadi butuh banyak kamera dan biayanya tinggi.", "Key idea (hal. 248-249): data sudah anonymized sejak sensing stage, bukan sesudahnya. Caranya memakai commercial off-the-shelf NIR proximity sensor MAX25405 berukuran 6x10 piksel grayscale, yang aslinya untuk jarak sekitar 40 cm, untuk mengenali aksi seluruh tubuh hingga beberapa meter.", "Exposure control (hal. 249): auto exposure (AE) dimodifikasi agar hanya memperhitungkan pixel yang berubah antar-frame. Static background diabaikan karena yang dicari adalah gerakan.", "Battery-free tag (hal. 249-250): empat solar cell dipasang paralel (tahan partial shadowing), MCU MSP430, dan chip RFID Gen2. Tag memakai 1,81 mW pada 2 fps dan tetap bekerja di light intensity 50 lux.", "RFID compatibility (hal. 250): satu gambar hanya 98 byte, muat dalam satu Read command (maksimal 128 byte). Dengan Miller 8 modulation, satu gambar butuh sekitar 45 ms, sehingga satu reader mendukung sampai 11 tag pada 2 fps.", "Neural network (hal. 250-252): karena spatial information per frame sangat sedikit, network menggali temporal dynamics per pixel. Input 10 frame (5 detik pada 2 fps), preprocessing block dengan 1x1 convolution (kernel 10x1x1), tiga convolutional layer 3x3x3, attention ala CBAM, dan inference time 18,4 ms di CPU i7-8700.", "Unseen actions (hal. 252 dan 255): loss gabungan cross-entropy dan KL divergence terhadap uniform distribution membuat aksi di luar 10 class diberi confidence rendah (open-set classification), lalu disaring dengan threshold delta.", "Peran RSSI (hal. 253-254): sistem punya tiga state, idle, detect, dan record. RSSI hanya dipakai sebagai trigger: bila RSSI variance melewati threshold 0,93 (25% di atas 0,74 saat tanpa gerakan, sliding window 0,2 detik), semua tag mulai merekam. Movement terdeteksi dalam 1,32 detik pada 99th percentile.", "Dataset dan eksperimen (hal. 253-254): satu kantor 6,10 x 3,27 m, sembilan tag, tujuh relawan (tinggi 169-184 cm), delapan orientation, 17.280 video berdurasi 5 detik, dan 10 aksi termasuk falling down dan staggering. Skenario hanya satu orang, divalidasi dengan 3-fold cross validation, dan disetujui IRB.", "Hasil utama (hal. 254-256): satu tag mencapai 93,19% di lokasi terbuka dan 86,04% di lokasi terhalang meja. Majority voting tiga tag di dinding berbeda mencapai 98,16%. Dalam darkness 0 lux tanpa retraining, akurasinya 87,75%. Pada single view, Mosaic (89,62% top-1) mengungguli I3D, SlowFast, C3D, dan MViTv2.", "Limitations (hal. 257): gerakan kecil seperti nodding atau shaking head hanya sekitar 70%, karena varying pixels sedikit. Direct sunlight membuat sensor saturated. Pengujian hanya untuk satu orang di satu ruangan kantor.", "Extensions (hal. 257-258): wildfire detection outdoor, siang dan malam, dengan akurasi di atas 99% pada 10 m dan di atas 77% pada 25 m."], "qs": [{"type": "Benar / Salah / Tidak dapat disimpulkan", "q": "Mosaic memakai nilai RSSI sebagai salah satu input feature neural network untuk membedakan jenis aksi.", "o": ["Benar", "Salah", "Tidak dapat disimpulkan"], "a": 1, "why": "Menurut hal. 253-254, RSSI hanya memicu perpindahan dari idle ke detect dan record. Input network hanya eLR video 6x10 (hal. 251). Di sinilah peluang gap untuk riset Ibu."}, {"type": "Benar / Salah / Tidak dapat disimpulkan", "q": "Dengan satu tag, akurasi di lokasi yang sebagian tubuhnya terhalang meja lebih rendah daripada di lokasi terbuka.", "o": ["Benar", "Salah", "Tidak dapat disimpulkan"], "a": 0, "why": "Hal. 255: 86,04% di lokasi B (terhalang) dibanding 93,19% di lokasi A (terbuka)."}, {"type": "Benar / Salah / Tidak dapat disimpulkan", "q": "Akurasi Mosaic untuk mendeteksi jatuh pada lansia sama tingginya dengan pada relawan dalam penelitian ini.", "o": ["Benar", "Salah", "Tidak dapat disimpulkan"], "a": 2, "why": "Paper hanya melaporkan tujuh relawan dengan tinggi 169-184 cm dan berat 64-96 kg (hal. 254). Usia tidak dilaporkan dan lansia tidak diuji, jadi pernyataan ini tidak bisa dinilai dari isi paper."}, {"type": "Benar / Salah / Tidak dapat disimpulkan", "q": "Tanpa retraining, Mosaic masih bisa mengenali aksi dalam darkness total, meskipun akurasinya turun.", "o": ["Benar", "Salah", "Tidak dapat disimpulkan"], "a": 0, "why": "Hal. 256: 87,75% pada 0 lux, turun 10,41 poin dari kondisi bright."}, {"type": "Ide pokok", "q": "Pernyataan mana yang paling tepat merangkum ide pokok paper ini?", "o": ["Video high-resolution yang di-blur sudah cukup untuk menjaga privasi", "Video NIR 6x10 yang anonymized sejak sensing stage, dialirkan tanpa baterai lewat RFID, masih cukup untuk mengenali aksi dengan akurat", "RSSI dapat menggantikan kamera sepenuhnya untuk mengenali aksi", "RFID terutama berguna untuk mendeteksi kebakaran hutan"], "a": 1, "why": "Abstrak dan kesimpulan (hal. 247 dan 258) menekankan tiga hal sekaligus: anonymized sejak sensing stage, tanpa baterai dan kompatibel RFID, serta akurasi tinggi. Deteksi api hanya contoh perluasan."}, {"type": "Inferensi", "q": "Mengapa block pertama network memakai 1x1 convolution sepanjang dimensi waktu, bukan langsung 3D spatio-temporal kernel?", "o": ["Spatial information per frame sangat sedikit, jadi temporal features tiap pixel lebih informatif", "CPU tidak mampu menjalankan 3D convolution", "Supaya jumlah tag yang dibutuhkan berkurang", "Supaya sistem bisa bekerja di luar ruangan"], "a": 0, "why": "Hal. 251 dan 257: spatio-temporal kernel mencampur temporal features dengan noisy spatial attributes pada video 6x10. Itu sebabnya I3D, SlowFast, dan C3D kalah."}, {"type": "Inferensi (angka)", "q": "Dari mana batas maksimal 11 tag per reader berasal?", "o": ["Kapasitas battery setiap tag", "Sekitar 22 gambar per detik yang bisa dibaca reader, dibagi 2 fps per tag", "Jumlah solar cell pada tag", "Jumlah action class ditambah satu"], "a": 1, "why": "Hal. 250: sekitar 45 ms per gambar memberi sekitar 22 gambar per detik. Bila tiap tag butuh 2 fps, hasilnya 11 tag."}, {"type": "Asumsi", "q": "Penulis hanya menguji skenario satu orang karena autonomous emergency detection dianggap kurang penting bila ada beberapa orang. Asumsi apa yang mendasari alasan ini?", "o": ["Orang lain di ruangan menyadari kejadian dan mampu menolong", "RFID tidak bisa membaca dua orang sekaligus", "Lansia selalu tinggal sendirian", "Jatuh hanya terjadi pada malam hari"], "a": 0, "why": "Hal. 253 menyebut orang bisa saling menolong. Itu mengandaikan orang lain sadar dan mampu menolong, padahal tidak selalu begitu, misalnya sesama lansia atau sedang tidur. Ini bisa menjadi celah riset."}, {"type": "Melemahkan argumen", "q": "Temuan mana yang paling melemahkan klaim bahwa video Mosaic aman dari sisi privasi?", "o": ["Studi lain berhasil mengenali identitas orang dari pola gerak (gait) pada video 6x10", "Harga reader RFID di bawah 100 USD", "Akurasi naik bila memakai tiga tag", "Tag tetap bekerja pada 50 lux"], "a": 0, "why": "Klaim privacy Mosaic bertumpu pada gambar yang unidentifiable by human eyes (hal. 247). Jika identitas bisa ditebak dari gaya gerak, anonymity-nya patut dipertanyakan. Opsi lain tidak menyentuh privacy."}, {"type": "Benar / Salah / Tidak dapat disimpulkan", "q": "Falling down dan staggering termasuk dalam 10 aksi target Mosaic.", "o": ["Benar", "Salah", "Tidak dapat disimpulkan"], "a": 0, "why": "Hal. 253: daftar 10 aksi memuat Staggering (ST) dan Falling down (FD), dipilih antara lain karena jatuh termasuk tiga cedera rumah tangga teratas."}]}
-};
-const cur=PAPERS.mosaic;
+const DEFAULT={"title": "Mosaic: Extremely Low-resolution RFID Vision for Visually-anonymized Action Recognition (IPSN 2023)", "kp": ["Masalah (hal. 247-248): vision-based monitoring untuk kesehatan, misalnya fall detection, terhambat isu privasi. Teknik anonymization yang ada (blur, pixelate, federated learning) tetap merekam video resolusi tinggi secara lokal, sehingga masih bisa bocor. Rumah juga penuh sekat dan halangan, jadi butuh banyak kamera dan biayanya tinggi.", "Key idea (hal. 248-249): data sudah anonymized sejak sensing stage, bukan sesudahnya. Caranya memakai commercial off-the-shelf NIR proximity sensor MAX25405 berukuran 6x10 piksel grayscale, yang aslinya untuk jarak sekitar 40 cm, untuk mengenali aksi seluruh tubuh hingga beberapa meter.", "Exposure control (hal. 249): auto exposure (AE) dimodifikasi agar hanya memperhitungkan pixel yang berubah antar-frame. Static background diabaikan karena yang dicari adalah gerakan.", "Battery-free tag (hal. 249-250): empat solar cell dipasang paralel (tahan partial shadowing), MCU MSP430, dan chip RFID Gen2. Tag memakai 1,81 mW pada 2 fps dan tetap bekerja di light intensity 50 lux.", "RFID compatibility (hal. 250): satu gambar hanya 98 byte, muat dalam satu Read command (maksimal 128 byte). Dengan Miller 8 modulation, satu gambar butuh sekitar 45 ms, sehingga satu reader mendukung sampai 11 tag pada 2 fps.", "Neural network (hal. 250-252): karena spatial information per frame sangat sedikit, network menggali temporal dynamics per pixel. Input 10 frame (5 detik pada 2 fps), preprocessing block dengan 1x1 convolution (kernel 10x1x1), tiga convolutional layer 3x3x3, attention ala CBAM, dan inference time 18,4 ms di CPU i7-8700.", "Unseen actions (hal. 252 dan 255): loss gabungan cross-entropy dan KL divergence terhadap uniform distribution membuat aksi di luar 10 class diberi confidence rendah (open-set classification), lalu disaring dengan threshold delta.", "Peran RSSI (hal. 253-254): sistem punya tiga state, idle, detect, dan record. RSSI hanya dipakai sebagai trigger: bila RSSI variance melewati threshold 0,93 (25% di atas 0,74 saat tanpa gerakan, sliding window 0,2 detik), semua tag mulai merekam. Movement terdeteksi dalam 1,32 detik pada 99th percentile.", "Dataset dan eksperimen (hal. 253-254): satu kantor 6,10 x 3,27 m, sembilan tag, tujuh relawan (tinggi 169-184 cm), delapan orientation, 17.280 video berdurasi 5 detik, dan 10 aksi termasuk falling down dan staggering. Skenario hanya satu orang, divalidasi dengan 3-fold cross validation, dan disetujui IRB.", "Hasil utama (hal. 254-256): satu tag mencapai 93,19% di lokasi terbuka dan 86,04% di lokasi terhalang meja. Majority voting tiga tag di dinding berbeda mencapai 98,16%. Dalam darkness 0 lux tanpa retraining, akurasinya 87,75%. Pada single view, Mosaic (89,62% top-1) mengungguli I3D, SlowFast, C3D, dan MViTv2.", "Limitations (hal. 257): gerakan kecil seperti nodding atau shaking head hanya sekitar 70%, karena varying pixels sedikit. Direct sunlight membuat sensor saturated. Pengujian hanya untuk satu orang di satu ruangan kantor.", "Extensions (hal. 257-258): wildfire detection outdoor, siang dan malam, dengan akurasi di atas 99% pada 10 m dan di atas 77% pada 25 m."], "qs": [{"type": "Benar / Salah / Tidak dapat disimpulkan", "q": "Mosaic memakai nilai RSSI sebagai salah satu input feature neural network untuk membedakan jenis aksi.", "o": ["Benar", "Salah", "Tidak dapat disimpulkan"], "a": 1, "why": "Menurut hal. 253-254, RSSI hanya memicu perpindahan dari idle ke detect dan record. Input network hanya eLR video 6x10 (hal. 251). Di sinilah peluang gap untuk riset Ibu."}, {"type": "Benar / Salah / Tidak dapat disimpulkan", "q": "Dengan satu tag, akurasi di lokasi yang sebagian tubuhnya terhalang meja lebih rendah daripada di lokasi terbuka.", "o": ["Benar", "Salah", "Tidak dapat disimpulkan"], "a": 0, "why": "Hal. 255: 86,04% di lokasi B (terhalang) dibanding 93,19% di lokasi A (terbuka)."}, {"type": "Benar / Salah / Tidak dapat disimpulkan", "q": "Akurasi Mosaic untuk mendeteksi jatuh pada lansia sama tingginya dengan pada relawan dalam penelitian ini.", "o": ["Benar", "Salah", "Tidak dapat disimpulkan"], "a": 2, "why": "Paper hanya melaporkan tujuh relawan dengan tinggi 169-184 cm dan berat 64-96 kg (hal. 254). Usia tidak dilaporkan dan lansia tidak diuji, jadi pernyataan ini tidak bisa dinilai dari isi paper."}, {"type": "Benar / Salah / Tidak dapat disimpulkan", "q": "Tanpa retraining, Mosaic masih bisa mengenali aksi dalam darkness total, meskipun akurasinya turun.", "o": ["Benar", "Salah", "Tidak dapat disimpulkan"], "a": 0, "why": "Hal. 256: 87,75% pada 0 lux, turun 10,41 poin dari kondisi bright."}, {"type": "Ide pokok", "q": "Pernyataan mana yang paling tepat merangkum ide pokok paper ini?", "o": ["Video high-resolution yang di-blur sudah cukup untuk menjaga privasi", "Video NIR 6x10 yang anonymized sejak sensing stage, dialirkan tanpa baterai lewat RFID, masih cukup untuk mengenali aksi dengan akurat", "RSSI dapat menggantikan kamera sepenuhnya untuk mengenali aksi", "RFID terutama berguna untuk mendeteksi kebakaran hutan"], "a": 1, "why": "Abstrak dan kesimpulan (hal. 247 dan 258) menekankan tiga hal sekaligus: anonymized sejak sensing stage, tanpa baterai dan kompatibel RFID, serta akurasi tinggi. Deteksi api hanya contoh perluasan."}, {"type": "Inferensi", "q": "Mengapa block pertama network memakai 1x1 convolution sepanjang dimensi waktu, bukan langsung 3D spatio-temporal kernel?", "o": ["Spatial information per frame sangat sedikit, jadi temporal features tiap pixel lebih informatif", "CPU tidak mampu menjalankan 3D convolution", "Supaya jumlah tag yang dibutuhkan berkurang", "Supaya sistem bisa bekerja di luar ruangan"], "a": 0, "why": "Hal. 251 dan 257: spatio-temporal kernel mencampur temporal features dengan noisy spatial attributes pada video 6x10. Itu sebabnya I3D, SlowFast, dan C3D kalah."}, {"type": "Inferensi (angka)", "q": "Dari mana batas maksimal 11 tag per reader berasal?", "o": ["Kapasitas battery setiap tag", "Sekitar 22 gambar per detik yang bisa dibaca reader, dibagi 2 fps per tag", "Jumlah solar cell pada tag", "Jumlah action class ditambah satu"], "a": 1, "why": "Hal. 250: sekitar 45 ms per gambar memberi sekitar 22 gambar per detik. Bila tiap tag butuh 2 fps, hasilnya 11 tag."}, {"type": "Asumsi", "q": "Penulis hanya menguji skenario satu orang karena autonomous emergency detection dianggap kurang penting bila ada beberapa orang. Asumsi apa yang mendasari alasan ini?", "o": ["Orang lain di ruangan menyadari kejadian dan mampu menolong", "RFID tidak bisa membaca dua orang sekaligus", "Lansia selalu tinggal sendirian", "Jatuh hanya terjadi pada malam hari"], "a": 0, "why": "Hal. 253 menyebut orang bisa saling menolong. Itu mengandaikan orang lain sadar dan mampu menolong, padahal tidak selalu begitu, misalnya sesama lansia atau sedang tidur. Ini bisa menjadi celah riset."}, {"type": "Melemahkan argumen", "q": "Temuan mana yang paling melemahkan klaim bahwa video Mosaic aman dari sisi privasi?", "o": ["Studi lain berhasil mengenali identitas orang dari pola gerak (gait) pada video 6x10", "Harga reader RFID di bawah 100 USD", "Akurasi naik bila memakai tiga tag", "Tag tetap bekerja pada 50 lux"], "a": 0, "why": "Klaim privacy Mosaic bertumpu pada gambar yang unidentifiable by human eyes (hal. 247). Jika identitas bisa ditebak dari gaya gerak, anonymity-nya patut dipertanyakan. Opsi lain tidak menyentuh privacy."}, {"type": "Benar / Salah / Tidak dapat disimpulkan", "q": "Falling down dan staggering termasuk dalam 10 aksi target Mosaic.", "o": ["Benar", "Salah", "Tidak dapat disimpulkan"], "a": 0, "why": "Hal. 253: daftar 10 aksi memuat Staggering (ST) dan Falling down (FD), dipilih antara lain karena jatuh termasuk tiga cedera rumah tangga teratas."}], "id": "mosaic-ipsn23"};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let PAGED="";
+function today(){const d=new Date(),p=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())}
+function slug(t){return String(t||"paper").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40)||"paper"}
 
+/* Unduhan: di claude.ai lewat capability downloads, di tempat lain lewat unduhan biasa */
+let dl,smp;
+async function cap(n){try{return window.claude&&claude.use?await claude.use(n):null}catch(e){return null}}
+async function saveFile(name,data,type){
+ if(dl===undefined)dl=await cap("downloads");
+ if(dl){await dl.save({filename:name,data});return}
+ const u=URL.createObjectURL(new Blob([data],{type})),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
+
+/* Paket paper: {id,title,kp:[...],qs:[{type,q,o,a,why}]} */
+let cur=store.get("pack",DEFAULT);
+function valid(p){return p&&typeof p.title==="string"&&Array.isArray(p.kp)&&Array.isArray(p.qs)&&p.qs.every(q=>q&&typeof q.q==="string"&&Array.isArray(q.o)&&Number.isInteger(q.a)&&q.a>=0&&q.a<q.o.length)}
+function setPack(p){if(!p.id)p.id=slug(p.title)+"-"+Date.now().toString(36);cur=p;store.set("pack",p);renderPack()}
 
 let words=[],sents=[],secs=[],i=0,timer=null,key="";
 const W=$("#word"),L=W.querySelector(".l"),R=W.querySelector(".r");
@@ -147,18 +170,18 @@ function prep(t){
 async function readPdf(f){
  if(!window.pdfjsLib){$("#stat").textContent="Pembaca PDF gagal dimuat. Tempel teksnya saja.";return}
  pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
- const doc=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;let out="";
+ const doc=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;let out="",paged="";
  for(let p=1;p<=doc.numPages;p++){$("#stat").textContent="Membaca halaman "+p+" dari "+doc.numPages;
   const c=await(await doc.getPage(p)).getTextContent();let y=null;
-  for(const it of c.items){const ny=it.transform[5];if(y!==null&&Math.abs(ny-y)>2)out+="\n";out+=it.str;y=ny}out+="\n"}
- const cut=out.search(/\n\s*REFERENCES\s*\n/);if(cut>0)out=out.slice(0,cut);
- $("#src").value=out;prep(out)}
-async function take(f){if(!f)return;try{if(/\.pdf$/i.test(f.name))await readPdf(f);else{const t=await f.text();$("#src").value=t;prep(t)}}catch(e){$("#stat").textContent="File tidak terbaca. Tempel teksnya saja."}}
+  let pg="";for(const it of c.items){const ny=it.transform[5];if(y!==null&&Math.abs(ny-y)>2)pg+="\n";pg+=it.str;y=ny}out+=pg+"\n";paged+="\n[PDF page "+p+"]\n"+pg+"\n"}
+ const cut=out.search(/\n\s*REFERENCES\s*\n/);if(cut>0)out=out.slice(0,cut);const pc=paged.search(/\n\s*REFERENCES\s*\n/);if(pc>0)paged=paged.slice(0,pc);
+ PAGED=paged;$("#src").value=out;prep(out)}
+async function take(f){if(!f)return;try{if(/\.pdf$/i.test(f.name))await readPdf(f);else{const t=await f.text();PAGED="";$("#src").value=t;prep(t)}gen(true)}catch(e){$("#stat").textContent="File tidak terbaca. Tempel teksnya saja."}}
 $("#file").addEventListener("change",e=>take(e.target.files[0]));
 const dr=$("#drop");["dragover","dragenter"].forEach(ev=>dr.addEventListener(ev,e=>{e.preventDefault();dr.classList.add("on")}));
 ["dragleave","drop"].forEach(ev=>dr.addEventListener(ev,()=>dr.classList.remove("on")));
 dr.addEventListener("drop",e=>{e.preventDefault();take(e.dataTransfer.files[0])});
-$("#load").addEventListener("click",()=>{const t=$("#src").value.trim();if(t)prep(t)});
+$("#load").addEventListener("click",()=>{const t=$("#src").value.trim();if(t){PAGED="";prep(t);gen(true)}});
 $("#play").addEventListener("click",play);$("#back").addEventListener("click",()=>jumpSent(-1));$("#fwd").addEventListener("click",()=>jumpSent(1));
 $("#wpm").addEventListener("input",e=>{$("#wpmv").textContent=e.target.value;store.set("wpm",e.target.value);show()});
 $("#chunk").addEventListener("change",()=>{store.set("chunk",$("#chunk").value);show()});
@@ -168,25 +191,74 @@ document.addEventListener("keydown",e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target
 $("#wpm").value=store.get("wpm",250);$("#wpmv").textContent=$("#wpm").value;$("#chunk").value=store.get("chunk","1");
 const last=store.get("lastText","");if(last){$("#src").value=last;prep(last)}
 
+
+
+const wait='<div class="empty">Belum ada key points dan soal untuk paper ini. Di versi Claude, key points dan soal dibuat otomatis setelah PDF dimuat di tab 1. Di versi lain, muat file paket .json.</div>';
+let ans={},rows=[];
+function renderPack(){
+ $("#ptitle").textContent="Paket aktif: "+(cur.title||"(tanpa judul)");
+ $("#kp").innerHTML=cur.kp.length?'<h2>Key points</h2><p class="note">Pakai sebagai peta sebelum membaca cepat, bukan pengganti membaca. Angka halaman menunjuk ke PDF.</p><ol class="kp">'+cur.kp.map(x=>"<li>"+esc(x)+"</li>").join("")+"</ol>":wait;
+ $("#qs").innerHTML=cur.qs.length?'<h2>Soal verbal reasoning</h2><p class="note">Jawab dulu, baru buka pembahasan. Tipe "Benar / Salah / Tidak dapat disimpulkan": nilai hanya dari isi paper, bukan pengetahuan sendiri.</p>'+cur.qs.map((q,k)=>'<div class="q" id="q'+k+'"><div class="t">'+esc(q.type||"")+'</div><div>'+esc(q.q)+'</div><div class="opts">'+q.o.map((o,j)=>'<button data-q="'+k+'" data-j="'+j+'">'+esc(o)+"</button>").join("")+'</div><div class="ans"><span class="v"></span> '+esc(q.why||"")+"</div></div>").join(""):wait;
+ ans=store.get("ans:"+cur.id,{});Object.keys(ans).forEach(k=>{if(cur.qs[k])mark(+k,ans[k])});
+ rows=store.get("find:"+cur.id,[["",""],["",""],["",""]]);drawRows();
+}
+function mark(k,j){const q=cur.qs[k],el=$("#q"+k);if(!el)return;el.querySelectorAll(".opts button").forEach(b=>b.classList.toggle("sel",+b.dataset.j===j));el.classList.add("show");const v=el.querySelector(".v");v.textContent=j===q.a?"Tepat.":"Belum tepat. Jawaban: "+q.o[q.a]+".";v.style.color=j===q.a?"var(--ok)":"var(--acc)"}
+$("#qs").addEventListener("click",e=>{const b=e.target.closest("button[data-q]");if(!b)return;const k=+b.dataset.q,j=+b.dataset.j;ans[k]=j;store.set("ans:"+cur.id,ans);mark(k,j)});
+function drawRows(){$("#fb").innerHTML=rows.map((r,k)=>'<tr><td>'+(k+1)+'</td><td><textarea data-r="'+k+'" data-c="0" placeholder="&quot;...&quot; (hal. )"></textarea></td><td><textarea data-r="'+k+'" data-c="1" placeholder="Dengan kalimat saya: ..."></textarea></td></tr>').join("");
+ $("#fb").querySelectorAll("textarea").forEach(t=>t.value=rows[+t.dataset.r][+t.dataset.c])}
+$("#fb").addEventListener("input",e=>{const t=e.target;if(t.dataset.r==null)return;rows[+t.dataset.r][+t.dataset.c]=t.value;store.set("find:"+cur.id,rows)});
+$("#addr").addEventListener("click",()=>{rows.push(["",""]);store.set("find:"+cur.id,rows);drawRows()});
+
+$("#xls").addEventListener("click",async()=>{
+ const st=$("#cst"),fill=rows.filter(r=>r[0].trim()||r[1].trim());
+ if(!fill.length){st.textContent="Tabel masih kosong.";return}
+ if(!window.XLSX){st.textContent="Pustaka Excel gagal dimuat.";return}
+ const aoa=[["No","Paper","Kalimat yang saya sitasi (hal.)","Kalimat saya","Tanggal"]].concat(fill.map((r,k)=>[k+1,cur.title,r[0],r[1],today()]));
+ const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=[{wch:5},{wch:40},{wch:60},{wch:60},{wch:12}];
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Important findings");
+ const buf=XLSX.write(wb,{bookType:"xlsx",type:"array"});
+ try{await saveFile("important-findings-"+slug(cur.title)+"-"+today()+".xlsx",buf,"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");st.textContent="File Excel diunduh."}
+ catch(e){st.textContent=e&&e.code==="declined"?"Unduhan dibatalkan.":"Gagal menyimpan ("+(e&&e.code||"error")+")."}
+});
+
+$("#savepk").addEventListener("click",async()=>{try{await saveFile("paket-"+slug(cur.title)+".json",JSON.stringify(cur,null,1),"application/json");$("#gst").textContent="Paket diunduh."}catch(e){$("#gst").textContent=e&&e.code==="declined"?"Unduhan dibatalkan.":"Gagal menyimpan paket."}});
+$("#loadpk").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{const p=JSON.parse(await f.text());if(!valid(p))throw 0;setPack(p);$("#gst").textContent="Paket dimuat."}catch(x){$("#gst").textContent="File bukan paket yang valid."}e.target.value=""});
+
+/* Pembuatan otomatis: hanya jika halaman dibuka di Claude */
+const PROMPT=`Kamu membantu seorang dosen Teknik Elektro membaca paper ilmiah. Dari TEKS PAPER di bawah, buat bahan bantu baca dalam bahasa Indonesia.
+Aturan bahasa: istilah teknis TETAP dalam bahasa Inggris aslinya (misalnya noise, threshold, neural network, convolutional layer, RSSI variance, dataset, accuracy), jangan diterjemahkan. Kalimat penjelas dalam bahasa Indonesia yang lugas. Jangan memakai em dash.
+Aturan isi: semua klaim HARUS berasal dari teks paper. Sertakan nomor halaman jika teks memuat penanda [PDF page N]; tulis sebagai (hal. N). Jangan mengarang angka.
+Buat:
+1. "title": judul paper (dan venue serta tahun jika ada di teks).
+2. "kp": 10 sampai 12 key points, urut: masalah, ide utama, metode/desain sistem, dataset dan eksperimen, hasil utama dengan angka, limitations, extensions. Setiap poin diawali label singkat lalu titik dua, 1 sampai 3 kalimat.
+3. "qs": 10 soal verbal reasoning untuk menguji pemahaman: 4 soal bertipe "Benar / Salah / Tidak dapat disimpulkan" (opsi persis ["Benar","Salah","Tidak dapat disimpulkan"], minimal satu jawabannya "Tidak dapat disimpulkan"), 1 "Ide pokok", 2 "Inferensi", 1 "Asumsi", 1 "Melemahkan argumen", 1 "Inferensi (angka)". Soal pilihan ganda punya 4 opsi. "a" = indeks jawaban benar (mulai 0). "why" = pembahasan 1 sampai 3 kalimat dengan rujukan halaman.
+Balas HANYA satu objek JSON: {"title":"...","kp":["..."],"qs":[{"type":"...","q":"...","o":["..."],"a":0,"why":"..."}]}
+
+TEKS PAPER:
+`;
+let ctl=null;
+(async()=>{smp=await cap("sample");if(smp){$("#gen").classList.remove("hid")}else{$("#gst").textContent="Pembuatan otomatis hanya tersedia di versi Claude. Di sini, muat file paket .json."}})();
+let busy=false;
+async function gen(auto){
+ if(!smp||busy)return;const txt=(PAGED||$("#src").value).trim();const st=$("#gst");
+ if(txt.length<2000){if(!auto)st.textContent="Muat teks paper dulu di tab 1.";return}
+ if(auto&&cur.srcKey===key)return;
+ busy=true;
+ ctl=new AbortController();$("#gen").disabled=true;$("#stopgen").classList.remove("hid");
+ st.textContent="Membuat key points dan soal dari paper ini (biasanya 1 sampai 2 menit)...";
+ try{const p=await smp.json(PROMPT+txt.slice(0,180000),{signal:ctl.signal,onText:()=>{st.textContent="Claude sedang menulis..."}});
+  if(!valid(p))throw{code:"invalid_json"};p.srcKey=key;setPack(p);st.textContent="Selesai. Key points dan soal sudah diperbarui untuk paper ini."}
+ catch(e){const c=e&&e.code;st.textContent=c==="cancelled"?"Dibatalkan.":c==="not_granted"?"Izin memakai Claude ditolak.":c==="rate_limited"?"Terlalu banyak permintaan. Coba lagi nanti.":c==="invalid_json"?"Hasil tidak terbaca. Tekan tombolnya sekali lagi.":"Gagal ("+(c||"error")+"). Coba lagi."}
+ finally{busy=false;$("#gen").disabled=false;$("#stopgen").classList.add("hid")}
+}
+$("#gen").addEventListener("click",()=>gen(false));
+$("#stopgen").addEventListener("click",()=>ctl&&ctl.abort());
+
 document.querySelectorAll(".tabs button").forEach(b=>b.addEventListener("click",()=>{
  document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",x===b));
  ["txt","kp","q","f"].forEach(t=>$("#t-"+t).classList.toggle("hid",t!==b.dataset.t));location.hash=b.dataset.t}));
-const h=location.hash.slice(1);const hb=document.querySelector('.tabs button[data-t="'+h+'"]');if(hb)hb.click();
-
-const wait='<div class="empty">Belum ada untuk paper ini. Kirim PDF-nya ke thread, lalu Claude menyusun bagian ini dari teks paper.</div>';
-$("#kp").innerHTML=cur.kp.length?'<h2>Key points</h2><p class="note">Pakai sebagai peta sebelum membaca cepat, bukan pengganti membaca. Angka halaman menunjuk ke PDF.</p><ol class="kp">'+cur.kp.map(x=>"<li>"+esc(x)+"</li>").join("")+"</ol>":wait;
-const ans=store.get("ans:mosaic",{});
-$("#qs").innerHTML=cur.qs.length?'<h2>Soal verbal reasoning</h2><p class="note">Jawab dulu, baru buka pembahasan. Tipe "Benar / Salah / Tidak dapat disimpulkan": nilai hanya dari isi paper, bukan pengetahuan Ibu sendiri.</p>'+cur.qs.map((q,k)=>'<div class="q" id="q'+k+'"><div class="t">'+esc(q.type)+'</div><div>'+esc(q.q)+'</div><div class="opts">'+q.o.map((o,j)=>'<button data-q="'+k+'" data-j="'+j+'">'+esc(o)+"</button>").join("")+'</div><div class="ans"><span class="v"></span> '+esc(q.why)+"</div></div>").join(""):wait;
-function mark(k,j){const q=cur.qs[k],el=$("#q"+k);el.querySelectorAll(".opts button").forEach(b=>b.classList.toggle("sel",+b.dataset.j===j));el.classList.add("show");const v=el.querySelector(".v");v.textContent=j===q.a?"Tepat.":"Belum tepat. Jawaban: "+q.o[q.a]+".";v.style.color=j===q.a?"var(--ok)":"var(--acc)"}
-$("#qs").addEventListener("click",e=>{const b=e.target.closest("button[data-q]");if(!b)return;const k=+b.dataset.q,j=+b.dataset.j;ans[k]=j;store.set("ans:mosaic",ans);mark(k,j)});
-Object.keys(ans).forEach(k=>{if(cur.qs[k])mark(+k,ans[k])});
-
-let rows=store.get("find",[["",""],["",""],["",""]]);
-function drawRows(){$("#fb").innerHTML=rows.map((r,k)=>'<tr><td>'+(k+1)+'</td><td><textarea data-r="'+k+'" data-c="0" placeholder="&quot;...&quot; (hal. )"></textarea></td><td><textarea data-r="'+k+'" data-c="1" placeholder="Dengan kalimat saya: ..."></textarea></td></tr>').join("");
- $("#fb").querySelectorAll("textarea").forEach(t=>t.value=rows[+t.dataset.r][+t.dataset.c])}
-drawRows();
-$("#fb").addEventListener("input",e=>{const t=e.target;if(t.dataset.r==null)return;rows[+t.dataset.r][+t.dataset.c]=t.value;store.set("find",rows)});
-$("#addr").addEventListener("click",()=>{rows.push(["",""]);store.set("find",rows);drawRows()});
+renderPack();
+const hh=location.hash.slice(1);const hb=document.querySelector('.tabs button[data-t="'+hh+'"]');if(hb)hb.click();
 }
 </script>
 </body></html>
