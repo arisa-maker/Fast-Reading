@@ -80,6 +80,11 @@ label.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;
 </div>
 
 <div class="pack" id="pack"><span id="ptitle" class="note"></span>
+ <span id="gkbox" class="hid" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;flex:1 1 100%">
+  <label class="k" for="gkey">Gemini API key</label>
+  <input type="password" id="gkey" placeholder="Tempel API key (gratis dari Google AI Studio)" autocomplete="off" style="flex:1 1 260px;min-height:44px">
+  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="note">Buat API key</a>
+ </span>
  <span class="note" id="gst"></span>
 </div>
 <section id="t-txt">
@@ -187,7 +192,7 @@ $("#wpm").value=store.get("wpm",250);$("#wpmv").textContent=$("#wpm").value;$("#
 
 
 
-const wait='<div class="empty">Belum ada key points dan soal untuk paper ini. Key points dan soal dibuat otomatis setelah PDF dimuat di tab 1 (hanya saat halaman dibuka di Claude).</div>';
+const wait='<div class="empty">Belum ada key points dan soal untuk paper ini. Key points dan soal dibuat otomatis setelah PDF dimuat di tab 1 (di website ini, isi Gemini API key di atas dulu).</div>';
 let ans={},rows=[];
 function renderPack(){
  $("#ptitle").textContent="Paper: "+(cur.title||"belum ada, muat PDF di tab 1");
@@ -229,18 +234,31 @@ Balas HANYA satu objek JSON: {"title":"...","kp":["..."],"qs":[{"type":"...","q"
 TEKS PAPER:
 `;
 let ctl=null;
-(async()=>{smp=await cap("sample");if(smp){gen(true)}else{$("#gst").textContent="Key points dan soal dibuat otomatis hanya saat halaman dibuka di Claude."}})();
+const GM=["gemini-3.8-flash","gemini-3.5-flash-lite"];
+function gkey(){return($("#gkey").value||"").trim()}
+async function gemini(prompt,signal){
+ let last="";
+ for(const m of GM){
+  const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+m+":generateContent",{method:"POST",signal,headers:{"Content-Type":"application/json","x-goog-api-key":gkey()},
+   body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.3}})});
+  if(r.ok){const d=await r.json();const t=(d.candidates&&d.candidates[0]&&d.candidates[0].content&&d.candidates[0].content.parts||[]).map(x=>x.text||"").join("");
+   try{return JSON.parse(t)}catch(e){const a=t.indexOf("{"),b=t.lastIndexOf("}");if(a>=0&&b>a)return JSON.parse(t.slice(a,b+1));throw{code:"invalid_json"}}}
+  last=r.status;if(r.status===400||r.status===401||r.status===403)break}
+ throw{code:last===400||last===401||last===403?"bad_key":last===429?"rate_limited":"upstream_error"}}
+(async()=>{smp=await cap("sample");if(smp){gen(true)}else{$("#gkbox").classList.remove("hid");$("#gkey").value=store.get("gkey","");
+ $("#gst").textContent=gkey()?"Key points dan soal dibuat otomatis dengan Gemini setelah PDF dimuat.":"Tempel Gemini API key agar key points dan soal dibuat otomatis. Key hanya tersimpan di browser ini."}})();
+$("#gkey")&&$("#gkey").addEventListener("change",()=>{store.set("gkey",gkey());$("#gst").textContent=gkey()?"API key tersimpan di browser ini.":"API key dihapus.";if(gkey())gen(true)});
 let busy=false;
 async function gen(auto){
- if(!smp||busy)return;const txt=(PAGED||$("#src").value).trim();const st=$("#gst");
+ if(busy||(!smp&&!gkey()))return;const txt=(PAGED||$("#src").value).trim();const st=$("#gst");
  if(txt.length<2000){if(!auto)st.textContent="Muat teks paper dulu di tab 1.";return}
  if(cur.srcKey===key)return;
  busy=true;
  ctl=new AbortController();
  st.textContent="Membuat key points dan soal dari paper ini (biasanya 1 sampai 2 menit)...";
- try{const p=await smp.json(PROMPT+txt.slice(0,180000),{signal:ctl.signal,onText:()=>{st.textContent="Claude sedang menulis..."}});
+ try{const p=smp?await smp.json(PROMPT+txt.slice(0,180000),{signal:ctl.signal,onText:()=>{st.textContent="Claude sedang menulis..."}}):await gemini(PROMPT+txt.slice(0,180000),ctl.signal);
   if(!valid(p))throw{code:"invalid_json"};p.srcKey=key;setPack(p);st.textContent="Selesai. Key points dan soal sudah diperbarui untuk paper ini."}
- catch(e){const c=e&&e.code;st.textContent=c==="cancelled"?"Dibatalkan.":c==="not_granted"?"Izin memakai Claude ditolak.":c==="rate_limited"?"Terlalu banyak permintaan. Coba lagi nanti.":c==="invalid_json"?"Hasil tidak terbaca. Muat ulang PDF-nya untuk mencoba lagi.":"Gagal ("+(c||"error")+"). Coba lagi."}
+ catch(e){const c=e&&e.code;st.textContent=c==="cancelled"?"Dibatalkan.":c==="not_granted"?"Izin memakai Claude ditolak.":c==="bad_key"?"API key Gemini ditolak. Periksa lagi key-nya.":c==="rate_limited"?"Terlalu banyak permintaan. Coba lagi nanti.":c==="invalid_json"?"Hasil tidak terbaca. Muat ulang PDF-nya untuk mencoba lagi.":"Gagal ("+(c||"error")+"). Coba lagi."}
  finally{busy=false}
 }
 
